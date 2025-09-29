@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake Game</title>
+    <style>
+        * {
+            padding: 0;
+            margin: 0;
+            box-sizing: content-box;
+        }
+
+        body {
+            background-color: #e2e2e2;
+            z-index: -2;
+        }
+
+        .gameContainer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        .arena {
+            width: 180px;
+            height: 180px;
+            margin: 4rem auto;
+            border: 1px solid black;
+            overflow: hidden;
+            background-color: white;
+            position: relative;
+        }
+
+        .playerBody {
+            width: 15px;
+            height: 15px;
+            border: 1px solid green;
+            position: absolute;
+            background-color: green;
+        }
+
+        .frutaContainerStyle {
+            position: absolute;
+            width: 15px;
+            height: 15px;
+        }
+
+        .frutaStyle {
+            width: 100%;
+            height: 100%;
+            border: 1px solid red;
+            background-color: red;
+        }
+
+        .scoreContainer {
+            margin-top: 1rem;
+            font-size: 1.5rem;
+            font-family: sans-serif;
+            font-weight: bold;
+        }
+
+        .restartContainer {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            gap: 2rem;
+            flex-direction: column;
+            background-color: #fff;
+            padding: 3rem 6rem;
+            border-radius: 1rem;
+            filter: drop-shadow(4px 4px 10px rgb(0, 0, 0, .5));
+            z-index: 10;
+        }
+
+        .restartContainer p {
+            font-size: 2.5rem;
+        }
+
+        .btnRestart {
+            padding: .6rem 4rem;
+            border-radius: 1rem;
+            font-size: 1.2rem;
+            border: none;
+            background-color: rgb(112, 112, 255);
+            color: white;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="gameContainer">
+        <div class="arena" id="arena">
+            <div class="frutaContainerStyle" id="frutaContainer">
+                <div class="frutaStyle"></div>
+            </div>
+        </div>
+        <div class="scoreContainer">
+            Score: <span id="score">0</span>
+        </div>
+        <div class="restartContainer" id="restartContainer">
+            <p>Você <span style="color: red;">perdeu</span></p>
+            <p>Sua pontuação final: <span id="finalScore">0</span></p>
+            <button class="btnRestart" onclick="reiniciar()">Reiniciar</button>
+        </div>
+    </div>
+    
+    <script>
+        const arena = document.getElementById("arena");
+        const frutaContainer = document.getElementById("frutaContainer");
+        const restartContainer = document.getElementById("restartContainer");
+        const scoreDisplay = document.getElementById("score");
+        const finalScoreDisplay = document.getElementById("finalScore");
+
+        let gameRunning = true;
+        let direcao = "right";
+        let score = 0;
+        let gameLoop;
+        let playerBodyParts = [];
+        const partSize = 16; // 15px de tamanho + 1px de borda de cada lado
+
+        // Função para gerar a posição da fruta
+        function gerarPosicao(min, max) {
+            return Math.floor(Math.random() * (max - min)) + min;
+        }
+
+        // Função para gerar a fruta em uma nova posição
+        function gerarFruta() {
+            let frutaX, frutaY;
+            let isFrutaOnSnake;
+
+            do {
+                isFrutaOnSnake = false;
+                frutaX = gerarPosicao(0, (arena.offsetWidth / partSize) - 1) * partSize;
+                frutaY = gerarPosicao(0, (arena.offsetHeight / partSize) - 1) * partSize;
+
+                // Evita que a fruta apareça em cima da cobra
+                for (let i = 0; i < playerBodyParts.length; i++) {
+                    if (playerBodyParts[i].offsetLeft === frutaX && playerBodyParts[i].offsetTop === frutaY) {
+                        isFrutaOnSnake = true;
+                        break;
+                    }
+                }
+            } while (isFrutaOnSnake);
+
+            frutaContainer.style.left = `${frutaX}px`;
+            frutaContainer.style.top = `${frutaY}px`;
+        }
+
+        // Função para atualizar a pontuação e velocidade
+        function atualizarPontuacao() {
+            score++;
+            scoreDisplay.textContent = score;
+
+            if (score > 0 && score % 20 === 0) {
+                let currentInterval = 400 - (score / 20) * 40;
+                let newInterval = currentInterval > 50 ? currentInterval : 50;
+                clearInterval(gameLoop);
+                gameLoop = setInterval(movimentarPlayer, newInterval);
+            }
+        }
+
+        // Função de detecção de colisão entre o jogador e a fruta
+        function detectarColisao() {
+            const head = playerBodyParts[0];
+            return head.offsetLeft === frutaContainer.offsetLeft && head.offsetTop === frutaContainer.offsetTop;
+        }
+
+        // Função para verificar se o jogo acabou
+        function verificarFimDeJogo() {
+            const head = playerBodyParts[0];
+
+            // Colisão com as paredes da arena
+            if (
+                head.offsetLeft < 0 ||
+                head.offsetLeft >= arena.offsetWidth ||
+                head.offsetTop < 0 ||
+                head.offsetTop >= arena.offsetHeight
+            ) {
+                gameRunning = false;
+                return;
+            }
+
+            // Colisão com o próprio corpo
+            for (let i = 1; i < playerBodyParts.length; i++) {
+                if (head.offsetLeft === playerBodyParts[i].offsetLeft && head.offsetTop === playerBodyParts[i].offsetTop) {
+                    gameRunning = false;
+                    return;
+                }
+            }
+        }
+
+        // Função para criar o corpo do jogador
+        function criarCorpo() {
+            const divBody = document.createElement("div");
+            divBody.className = "playerBody";
+            arena.appendChild(divBody);
+            playerBodyParts.push(divBody);
+        }
+
+        // Função para movimentar o jogador e atualizar o jogo
+        function movimentarPlayer() {
+            if (!gameRunning) {
+                clearInterval(gameLoop);
+                restartContainer.style.display = "flex";
+                finalScoreDisplay.textContent = score;
+                return;
+            }
+
+            const head = playerBodyParts[0];
+            let newHeadX = head.offsetLeft;
+            let newHeadY = head.offsetTop;
+
+            switch (direcao) {
+                case 'right':
+                    newHeadX += partSize;
+                    break;
+                case 'left':
+                    newHeadX -= partSize;
+                    break;
+                case 'bottom':
+                    newHeadY += partSize;
+                    break;
+                case 'top':
+                    newHeadY -= partSize;
+                    break;
+            }
+
+            const newHead = document.createElement("div");
+            newHead.className = "playerBody";
+            newHead.style.left = `${newHeadX}px`;
+            newHead.style.top = `${newHeadY}px`;
+            arena.appendChild(newHead);
+            playerBodyParts.unshift(newHead);
+
+            if (detectarColisao()) {
+                atualizarPontuacao();
+                gerarFruta();
+            } else {
+                const tail = playerBodyParts.pop();
+                tail.remove();
+            }
+
+            verificarFimDeJogo();
+        }
+
+        function reiniciar() {
+            location.reload();
+        }
+        
+        // Inicia o jogo
+        criarCorpo();
+        playerBodyParts[0].style.left = `${Math.floor(arena.offsetWidth / (2 * partSize)) * partSize}px`;
+        playerBodyParts[0].style.top = `${Math.floor(arena.offsetHeight / (2 * partSize)) * partSize}px`;
+
+        gerarFruta();
+        gameLoop = setInterval(movimentarPlayer, 400);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === "ArrowLeft" && direcao !== "right") {
+                direcao = "left";
+            } else if (e.key === "ArrowRight" && direcao !== "left") {
+                direcao = "right";
+            } else if (e.key === "ArrowUp" && direcao !== "bottom") {
+                direcao = "top";
+            } else if (e.key === "ArrowDown" && direcao !== "top") {
+                direcao = "bottom";
+            }
+        });
+    </script>
+</body>
+</html>
